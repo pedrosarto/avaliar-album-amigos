@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Avaliar álbum · Com Amigos</title>
+  <meta name="description" content="Escolha um álbum e avalie faixa a faixa junto com seus amigos em sala privada por código.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="hub">
+  <header class="topbar" id="topbar">
+    <div class="wrap topbar-inner">
+      <a class="logo" href="/" id="brand-home" aria-label="Avaliar Álbum com Amigos, início">
+        <svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <g class="logo-disc">
+            <circle class="lm-vinyl" cx="20" cy="20" r="18"/>
+            <circle class="lm-groove" cx="20" cy="20" r="14.5"/>
+            <circle class="lm-groove" cx="20" cy="20" r="11.5"/>
+            <path class="lm-shine" d="M 9.5 13 A 12 12 0 0 1 16 8.5"/>
+            <circle class="lm-label" cx="20" cy="20" r="6.8"/>
+            <circle cx="20" cy="20" r="2.1" fill="#0e0f12"/>
+          </g>
+        </svg>
+        <span class="logo-word">Avaliar<em>Álbum</em></span>
+      </a>
+
+      <nav class="topnav">
+        <div class="room-pill" id="room-pill" hidden>
+          <span class="room-pill-label">Sala</span>
+          <strong class="room-pill-code" id="header-room-code">----</strong>
+          <button type="button" class="pill-btn" id="btn-copy-code">Copiar</button>
+          <button type="button" class="pill-btn pill-btn-live" id="btn-copy-link">Convidar</button>
+          <button type="button" class="pill-btn pill-btn-danger" id="btn-leave-room">Sair</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="aa-page">
+    <!-- ==================== VIEW 1: HOME / LOBBY ==================== -->
+    <section id="view-home" class="wrap page-pad">
+      <p class="eyebrow">Música · Com Amigos</p>
+      <h1>Avaliar álbum</h1>
+      <p class="lede">
+        Crie uma sala com código e ouçam juntos, faixa a faixa. Em cada música seus amigos mandam a nota de
+        <strong>0 a 10</strong> em tempo real e você dá a sua. No fim sai a nota do álbum, a melhor e a pior faixa e onde vocês mais discordaram.
+      </p>
+
+      <div class="aa-lobby-grid">
+        <div class="aa-box">
+          <p class="aa-box-kicker">1 · Seu perfil</p>
+          <h2>Como você aparece na sala</h2>
+          <label class="aa-field-label" for="input-nickname">Apelido</label>
+          <input
+            type="text"
+            id="input-nickname"
+            class="live-input full-input"
+            placeholder="Ex: Fabiano, Ju, Pedrão..."
+            maxlength="24"
+            autocomplete="nickname"
+          >
+          <p class="aa-field-label">Ícone</p>
+          <div class="emoji-picker" id="emoji-picker" role="radiogroup" aria-label="Escolha um ícone"></div>
+        </div>
+
+        <div class="aa-lobby-stack">
+          <div class="aa-box aa-box-live">
+            <p class="aa-box-kicker kicker-live">Anfitrião</p>
+            <h2>Criar sala privada</h2>
+            <p class="note">Gere um código de 4 caracteres, escolha o álbum ou playlist do Spotify e comande as faixas.</p>
+            <button type="button" class="btn btn-live" id="btn-create-room">Criar sala com código →</button>
+          </div>
+
+          <div class="aa-box">
+            <p class="aa-box-kicker">Convidado</p>
+            <h2>Entrar com código</h2>
+            <p class="note">Recebeu o código de um amigo? Digite abaixo para entrar na votação.</p>
+            <form id="form-join-room" class="live-form">
+              <input
+                type="text"
+                id="input-room-code"
+                class="live-input input-code"
+                placeholder="ABCD"
+                maxlength="6"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Código da sala"
+              >
+              <button type="submit" class="btn">Entrar na sala</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <p class="note error" id="home-error" role="alert" hidden></p>
+
+      <div id="local-history-box" class="aa-hist-wrap" hidden>
+        <div class="aa-hist-head">
+          <h2>Ranking de álbuns avaliados</h2>
+          <button type="button" class="link-btn" id="btn-clear-local-history">Limpar histórico</button>
+        </div>
+        <ol class="aa-hist" id="local-history-list"></ol>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: SETUP / ESCOLHA DO ÁLBUM ==================== -->
+    <section id="view-setup" class="wrap page-pad" hidden>
+      <div class="aa-setup-grid">
+        <div class="aa-setup-main">
+          <div id="setup-host-panel">
+            <p class="eyebrow">Sala <span id="setup-code-inline">----</span> · Anfitrião</p>
+            <h1>Escolha o álbum</h1>
+            <p class="lede">
+              Busque pelo nome do álbum/artista ou cole o link de um álbum ou playlist do Spotify.
+            </p>
+
+            <form class="live-form aa-search" id="form-search-album">
+              <input
+                class="live-input"
+                id="input-album-query"
+                placeholder="Nome do álbum ou do artista"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Buscar álbum"
+              >
+              <button type="submit" class="btn" id="btn-search-album">Buscar</button>
+            </form>
+            <p class="note" id="search-status" role="status"></p>
+
+            <form class="live-form aa-search aa-pl-form" id="form-spotify-direct">
+              <input
+                class="live-input"
+                id="input-spotify-direct"
+                placeholder="Ou cole o link de um álbum ou playlist do Spotify"
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Link do Spotify"
+              >
+              <button type="submit" class="btn btn-ghost" id="btn-spotify-direct">Carregar Spotify</button>
+            </form>
+            <p class="note" id="spotify-direct-status" role="status"></p>
+
+            <div class="aa-results" id="search-results"></div>
+
+            <!-- Preparo do álbum selecionado -->
+            <div id="prep-box" class="aa-prep" hidden>
+              <button type="button" class="link-btn aa-back" id="btn-change-album">← Buscar outro álbum</button>
+              <div class="aa-head">
+                <img id="prep-cover" class="aa-cover" alt="">
+                <div class="aa-head-meta">
+                  <p class="eyebrow" id="prep-source-badge">Álbum</p>
+                  <h2 id="prep-title"></h2>
+                  <p class="note" id="prep-artist"></p>
+                  <p class="note" id="prep-track-count"></p>
+                </div>
+              </div>
+
+              <div class="aa-box" id="prep-spotify-enrich">
+                <p class="note">
+                  <strong>Opcional — Link do álbum no Spotify:</strong> cole o link do Spotify (<strong>Compartilhar → Copiar link do álbum</strong>) para tocar pelo player do Spotify; sem ele, o site usa as prévias gratuitas de 30s.
+                </p>
+                <div class="live-form">
+                  <input
+                    class="live-input"
+                    id="input-enrich-spotify"
+                    placeholder="https://open.spotify.com/album/…"
+                    autocomplete="off"
+                    spellcheck="false"
+                  >
+                  <button type="button" class="btn btn-ghost" id="btn-enrich-spotify">Vincular</button>
+                  <a class="btn btn-ghost" id="link-search-spotify" target="_blank" rel="noopener">Procurar no Spotify ↗</a>
+                </div>
+                <p class="note" id="enrich-status" role="status"></p>
+              </div>
+
+              <label class="aa-pl-auto aa-check-cover">
+                <input type="checkbox" id="chk-include-cover" checked>
+                <span>Incluir avaliação da <strong>capa do álbum</strong></span>
+              </label>
+
+              <div class="aa-prep-cta">
+                <button type="button" class="btn btn-live btn-big" id="btn-start-session">Começar a avaliação</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tela de espera dos amigos -->
+          <div id="setup-guest-panel" class="aa-box aa-guest-wait" hidden>
+            <p class="eyebrow">Sala conectada</p>
+            <h2 id="guest-wait-title">Aguardando o anfitrião escolher o álbum…</h2>
+            <p class="note">Assim que a avaliação começar, o palco abre automaticamente sincronizado para todos.</p>
+
+            <div class="aa-guest-preview" id="guest-album-preview" hidden>
+              <img id="guest-preview-cover" alt="">
+              <div>
+                <p class="eyebrow">Álbum escolhido</p>
+                <strong id="guest-preview-title"></strong>
+                <p class="note" id="guest-preview-artist"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="aa-setup-side">
+          <div class="aa-box">
+            <div class="aa-side-h">
+              <p class="aa-box-kicker kicker-live">Na sala · <span id="setup-count">0</span></p>
+              <strong class="mono code-chip" id="setup-code-side">----</strong>
+            </div>
+            <p class="note small">Compartilhe o código ou clique em <strong>Convidar</strong> no topo.</p>
+            <ul class="member-list" id="setup-members"></ul>
+            <button type="button" class="btn btn-ghost btn-sm full-width" id="btn-claim-host-setup" hidden>
+              👑 Assumir como anfitrião
+            </button>
+          </div>
+
+          <div class="aa-box" id="room-history-card" hidden>
+            <p class="aa-box-kicker">Ranking desta sala</p>
+            <ol class="aa-hist aa-hist-mini" id="setup-room-history"></ol>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: PLAY / PALCO CONTEUDINHO + DOCK ==================== -->
+    <section id="view-play" hidden>
+      <!-- Botão discreto no canto superior esquerdo, igual ao Conteudinho -->
+      <button type="button" class="aa-home" id="btn-play-home" title="Sair da sala / voltar ao início">← Sala <span id="play-home-code">----</span></button>
+
+      <!-- PALCO 16:9 / TELA CHEIA -->
+      <div class="aa-stagebox">
+        <div class="aa-screen" id="aa-screen">
+          <div class="aa-bg" id="play-bg" aria-hidden="true"></div>
+
+          <header class="aa-top">
+            <ol class="aa-segs" id="play-segs" aria-label="Progresso das faixas"></ol>
+            <p class="aa-pos" id="play-pos"></p>
+          </header>
+
+          <!-- Substitui o espaço da webcam: Painel da Sala com Código + Amigos Online -->
+          <div class="aa-cam aa-room-box">
+            <div class="aa-room-box-top">
+              <span class="aa-room-kicker">SALA PRIVADA</span>
+              <strong class="aa-room-code" id="stage-room-code">----</strong>
+            </div>
+            <div class="aa-room-avatars" id="stage-room-avatars"></div>
+            <div class="aa-room-actions">
+              <button type="button" class="aa-mini-btn" id="btn-stage-copy-code">Copiar código</button>
+              <button type="button" class="aa-mini-btn aa-mini-btn-acc" id="btn-stage-copy-link">Link convite</button>
+            </div>
+          </div>
+
+          <!-- Lista de faixas à esquerda (aa-set) -->
+          <section class="aa-set">
+            <p class="aa-set-h">Faixas <span id="play-rated-progress">0/0</span></p>
+            <ol class="aa-tl" id="play-tracklist"></ol>
+          </section>
+
+          <!-- Meio: Número vazado + Título em serif itálico + Capa com disco + Medidores -->
+          <div class="aa-mid">
+            <div class="aa-now">
+              <span class="aa-num" id="play-track-num" aria-hidden="true">01</span>
+              <div class="aa-now-t">
+                <h2 class="aa-track" id="play-track-title"></h2>
+                <p class="aa-artist" id="play-track-artist"></p>
+              </div>
+            </div>
+
+            <div class="aa-art" id="vinyl-wrap">
+              <i class="aa-halo" id="play-halo" aria-hidden="true"></i>
+              <div class="aa-disc" aria-hidden="true"><i id="play-disc-label"></i></div>
+              <img class="aa-cover" id="play-cover" alt="Capa do álbum">
+              <button type="button" class="aa-zoom" id="btn-zoom-cover" aria-label="Ampliar a capa" title="Ampliar a capa">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+
+            <div class="aa-scores">
+              <div class="aa-meter" id="meter-me">
+                <span class="aa-lab" id="meter-me-label">Sua nota</span>
+                <small id="meter-me-sub">Aguardando</small>
+                <b id="meter-me-val">–</b>
+                <i><u id="meter-me-bar"></u></i>
+              </div>
+              <div class="aa-meter fin" id="meter-group">
+                <span class="aa-lab">Média da galera</span>
+                <small id="meter-group-sub">0 votos</small>
+                <b id="meter-group-val">–</b>
+                <i><u id="meter-group-bar"></u></i>
+              </div>
+              <div class="aa-ctx">
+                <strong id="track-spread-note">Aguardando notas</strong>
+                <span id="play-album-mini"></span>
+              </div>
+            </div>
+
+            <!-- Letra sincronizada + tradução em português (igual ao Conteudinho) -->
+            <div class="aa-lyrics" id="play-lyrics">
+              <div class="aa-lyrics-bar">
+                <span class="aa-lyrics-tag" id="lyrics-status-tag">Letra & Tradução</span>
+                <div class="aa-lyrics-btns">
+                  <button type="button" class="aa-ly-btn active" id="btn-toggle-translate" title="Ativar/desativar tradução para português">Traduzir PT</button>
+                  <button type="button" class="aa-ly-btn" id="btn-ly-prev" title="Verso anterior" aria-label="Verso anterior">‹</button>
+                  <button type="button" class="aa-ly-btn" id="btn-ly-next" title="Próximo verso" aria-label="Próximo verso">›</button>
+                  <button type="button" class="aa-ly-btn" id="btn-open-full-lyrics" title="Ver letra e tradução completa">Letra completa</button>
+                </div>
+              </div>
+              <div class="aa-lyrics-lines" id="play-lyrics-lines">
+                <p class="aa-ly wait">Carregando letra e tradução…</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Direita: Anel de nota da galera + Feed ao vivo dos amigos -->
+          <aside class="aa-side">
+            <div class="aa-vote-top">
+              <p class="aa-vote-q">Nota da galera</p>
+              <p class="aa-vote-st on" id="stage-vote-st">Ao vivo</p>
+            </div>
+
+            <div class="aa-ring" id="track-score-ring">
+              <b id="track-avg-value">–</b>
+              <small id="track-vote-count">0 votos</small>
+            </div>
+
+            <p class="aa-vote-how" id="stage-vote-how">Cada amigo dá sua nota de 0 a 10</p>
+            <ol class="aa-feed" id="live-votes-list" aria-label="Notas dos amigos"></ol>
+          </aside>
+        </div>
+      </div>
+
+      <!-- DOCK INFERIOR (estilo exato do Conteudinho: Player + Sua Nota + Reação + Navegação) -->
+      <div class="aa-dock">
+        <!-- Player (Spotify Embed + Prévia 30s) -->
+        <div class="aa-dock-pl" id="player-area">
+          <div class="aa-pl" id="preview-player-wrap">
+            <div class="aa-pl-btns">
+              <button type="button" class="aa-pl-btn aa-pl-play" id="btn-audio-toggle" aria-label="Tocar ou pausar prévia">▶</button>
+            </div>
+            <div class="aa-pl-now">
+              <small id="audio-label">Prévia 30s</small>
+              <strong id="audio-track-name">–</strong>
+            </div>
+            <div class="aa-pl-time">
+              <span id="audio-cur">0:00</span>
+              <input type="range" id="audio-seek" class="aa-seek-range" min="0" max="100" value="0" aria-label="Progresso da música">
+              <span id="audio-dur">0:30</span>
+            </div>
+            <div class="aa-pl-opts">
+              <span class="aa-pl-links">
+                <a class="link-btn small" id="link-track-spotify" target="_blank" rel="noopener">Spotify ↗</a>
+                <a class="link-btn small" id="link-track-youtube" target="_blank" rel="noopener">YouTube ↗</a>
+                <button type="button" class="link-btn small" id="btn-mode-toggle" hidden>Trocar player</button>
+                <button type="button" class="link-btn small" id="btn-spotify-help" hidden>Só toca prévia?</button>
+              </span>
+            </div>
+            <audio id="audio-el" preload="none"></audio>
+          </div>
+
+          <div class="aa-sp-mini" id="spotify-player-wrap" hidden></div>
+          <div class="aa-no-audio" id="no-audio-box" hidden>
+            <span id="no-audio-text">Avaliando a capa — clique no botão de zoom na capa para ampliar!</span>
+          </div>
+        </div>
+
+        <!-- Sua Nota (input grande sublinhado pontilhado + slider + atalhos 0..10) -->
+        <div class="aa-dock-box aa-dock-mine">
+          <div class="aa-dock-mine-top">
+            <label class="aa-dock-t" for="input-my-score">Sua nota</label>
+            <button type="button" class="link-btn small" id="btn-clear-my-vote" hidden>Limpar</button>
+          </div>
+          <input
+            class="aa-mine-in"
+            id="input-my-score"
+            inputmode="decimal"
+            autocomplete="off"
+            placeholder="–"
+            maxlength="4"
+          >
+          <input type="range" id="slider-my-score" min="0" max="10" step="0.1" value="7.5" aria-label="Sua nota (arrastar)">
+          <div class="aa-quick-nums" id="quick-scores" role="group" aria-label="Notas rápidas de 0 a 10"></div>
+        </div>
+
+        <!-- Reação / Comentário rápido -->
+        <div class="aa-dock-box aa-dock-react">
+          <p class="aa-dock-t">Reação na faixa</p>
+          <div class="aa-react-chips" id="reaction-chips">
+            <button type="button" class="chip-btn" data-react="🔥">🔥</button>
+            <button type="button" class="chip-btn" data-react="👑">👑</button>
+            <button type="button" class="chip-btn" data-react="😭">😭</button>
+            <button type="button" class="chip-btn" data-react="🤯">🤯</button>
+            <button type="button" class="chip-btn" data-react="💀">💀</button>
+            <button type="button" class="chip-btn" data-react="😴">😴</button>
+          </div>
+          <input
+            type="text"
+            id="input-my-reaction"
+            class="aa-react-in"
+            placeholder="Comentário curto (opcional)…"
+            maxlength="60"
+          >
+        </div>
+
+        <!-- Navegação (Anfitrião ou aviso de convidado) -->
+        <div class="aa-dock-box aa-dock-nav">
+          <div id="play-host-dock" hidden>
+            <p class="aa-dock-t">Controle da sala</p>
+            <div class="aa-nav">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-prev-track">← Anterior</button>
+              <button type="button" class="btn btn-live btn-sm" id="btn-next-track">Próxima →</button>
+            </div>
+            <button type="button" class="link-btn small" id="btn-finish-session">Encerrar e ver resultado</button>
+          </div>
+
+          <div id="play-guest-note" hidden>
+            <p class="aa-dock-t">Convidado</p>
+            <p class="note small">O anfitrião troca as faixas.</p>
+            <button type="button" class="link-btn small" id="btn-claim-host-play" hidden>👑 Assumir anfitrião</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: RESULTADO FINAL (PALCO RESULTADO CONTEUDINHO) ==================== -->
+    <section id="view-results" hidden>
+      <div class="aa-stagebox">
+        <div class="aa-screen aa-result" id="aa-res">
+          <div class="aa-bg" id="res-bg" aria-hidden="true"></div>
+
+          <header class="aa-top">
+            <p class="aa-pos" id="res-kicker">Resultado final da sala</p>
+            <span class="aa-pos" id="res-meta-right"></span>
+          </header>
+
+          <div class="aa-art">
+            <i class="aa-halo" id="res-halo" aria-hidden="true"></i>
+            <div class="aa-disc" aria-hidden="true"><i id="res-disc-label"></i></div>
+            <img class="aa-cover" id="res-cover" alt="">
+            <div class="aa-sticker" id="res-tier">–</div>
+          </div>
+
+          <div class="aa-res-head">
+            <p class="aa-artist" id="res-album-artist"></p>
+            <h2 class="aa-res-title" id="res-album-title"></h2>
+            <div class="aa-res-scores" id="res-scores"></div>
+          </div>
+
+          <div class="aa-res-hl" id="res-highlights"></div>
+
+          <section class="aa-res-tracks">
+            <p class="aa-set-h">
+              <span>Faixas · notas da galera</span>
+              <span class="res-sort-inline">
+                <button type="button" class="res-sort-btn active" id="btn-sort-rank">Melhor → Pior</button>
+                <button type="button" class="res-sort-btn" id="btn-sort-order">Ordem</button>
+              </span>
+            </p>
+            <ol class="aa-res-tl" id="res-track-list"></ol>
+          </section>
+
+          <aside class="aa-res-rank">
+            <p class="aa-set-h">Média dos amigos <span id="res-friends-n"></span></p>
+            <ol class="aa-res-rl" id="res-friends-avg"></ol>
+            <div id="res-room-rank-box" class="res-room-rank-sub" hidden>
+              <p class="aa-set-h">Ranking da sala</p>
+              <ol class="aa-res-rl" id="res-room-rank-list"></ol>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <div class="aa-dock aa-res-dock">
+        <div class="aa-res-dock-left">
+          <button type="button" class="btn btn-sm" id="btn-copy-summary">📋 Copiar resumo (WhatsApp / Discord)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-back-to-tracks" hidden>← Voltar para faixas</button>
+        </div>
+        <div class="aa-res-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-res-leave">Sair da sala</button>
+          <button type="button" class="btn btn-live btn-sm" id="btn-new-album" hidden>Avaliar outro álbum</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Ampliar Capa -->
+  <dialog class="aa-dlg aa-dlg-cover" id="dlg-cover">
+    <div class="aa-dlg-cover-inner">
+      <img id="dlg-cover-img" alt="Capa ampliada">
+      <p class="note" id="dlg-cover-caption"></p>
+      <div class="aa-dlg-btns">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-cover">Fechar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Ajuda Spotify Cookies -->
+  <dialog class="aa-dlg" id="dlg-spotify-help" aria-labelledby="aa-cookies-t">
+    <h2 id="aa-cookies-t">Só toca a prévia no Spotify?</h2>
+    <p>Para o Spotify tocar as <strong>faixas inteiras</strong>, o player precisa ver o seu login do <strong>Spotify Premium</strong>. Muitos navegadores bloqueiam cookies de players dentro de outros sites e aí o Spotify toca só uma prévia de ~30 segundos.</p>
+    <ol>
+      <li>Abra <a href="https://open.spotify.com" target="_blank" rel="noopener">open.spotify.com</a> em outra aba e confirme que você está logado na sua conta Premium.</li>
+      <li>No ícone de cadeado/escudo ao lado do endereço do navegador, libere cookies de terceiros para esta página e recarregue.</li>
+      <li>Sem Spotify Premium? Clique em <strong>Trocar player</strong> para usar a prévia de 30s ou ouçam juntos no Discord enquanto votam aqui.</li>
+    </ol>
+    <div class="aa-dlg-btns">
+      <button type="button" class="btn btn-live" id="btn-ok-spotify-help">Entendi</button>
+      <button type="button" class="link-btn" id="btn-close-spotify-help">Fechar</button>
+    </div>
+  </dialog>
+
+  <!-- Modal: Letra e Tradução Completa -->
+  <dialog class="aa-dlg aa-dlg-lyrics" id="dlg-lyrics" aria-labelledby="dlg-lyrics-title">
+    <div class="aa-dlg-lyrics-head">
+      <div>
+        <p class="eyebrow" id="dlg-lyrics-sub">Letra e Tradução</p>
+        <h2 id="dlg-lyrics-title">–</h2>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-close-lyrics">Fechar</button>
+    </div>
+    <ol class="aa-full-lyrics" id="dlg-lyrics-list"></ol>
+  </dialog>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
