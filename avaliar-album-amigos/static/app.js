@@ -44,6 +44,7 @@ const WS_BASE = API_BASE
     lyricsTrackKey: null,
     lyricsData: null,
     lyricsLineIndex: 0,
+    playback: null,
     spotifyIframeApi: null,
     spotifyController: null,
     spotifyControllerUri: null,
@@ -206,6 +207,12 @@ const WS_BASE = API_BASE
     ["home", "setup", "play", "results"].forEach((v) => {
       $(`view-${v}`).hidden = v !== name;
     });
+    if (name !== "play" && state.playback) {
+      state.playback = null;
+      state.renderedPlayerKey = state.renderedTrackKey = null;
+      stopPreviewAudio();
+      clearSpotify();
+    }
     const isStage = name === "play" || name === "results";
     document.body.classList.toggle("aa-voting", isStage);
     $("room-pill").hidden = name === "home";
@@ -760,11 +767,13 @@ const WS_BASE = API_BASE
       .join("");
 
     // 6. Player, letra/tradução e inputs (sem interromper áudio em broadcasts de voto!)
-    const trackKey = `${room.album.id}::${current.id}`;
+    const trackKey = `${room.album.id}::${room.current_index}::${current.id}`;
     const trackChanged = state.renderedTrackKey !== trackKey;
     if (trackChanged) {
+      clearTimeout(state.reactDebounce);
       state.renderedTrackKey = trackKey;
-      state.playerMode = current.spotify_id ? "spotify" : "preview";
+      const keepPreview = state.playerMode === "preview" && state.playback?.started && current.preview_url;
+      state.playerMode = current.spotify_id && !keepPreview ? "spotify" : "preview";
       syncMyVoteInputsFromRoom(room, current.id, true);
       loadLyricsForCurrentTrack(room, current);
     } else {
@@ -801,18 +810,59 @@ const WS_BASE = API_BASE
       reactInput.value = myVote?.reaction || "";
     }
 
+    highlightReaction();
     document.querySelectorAll(".qscore-btn").forEach((btn) => {
       const val = Number(btn.dataset.score);
       btn.classList.toggle("active", Boolean(myVote) && Math.abs(myVote.score - val) < 0.05);
     });
   }
 
+  function clearSpotify() {
+    const controller = state.spotifyController;
+    state.spotifyController = state.spotifyControllerUri = null;
+    controller?.destroy?.();
+    $("spotify-player-wrap").replaceChildren();
+  }
+
+  function trackEnded(playback) {
+    const room = state.room;
+    if (!playback?.started || playback !== state.playback || playback.ended ||
+        room?.phase !== "playing" || room.current_index !== playback.index) return;
+    playback.ended = true;
+    playback.playing = false;
+    const next = room.items[playback.index + 1];
+    if (isHost() && next && !next.is_cover) {
+      sendWS({ type: "set_track", index: playback.index + 1 });
+    }
+  }
+
+  function spotifyUpdate(controller, data) {
+    const p = state.playback;
+    if (!p || controller !== state.spotifyController || !data || data.isBuffering ||
+        (data.playingURI && data.playingURI !== state.spotifyControllerUri)) return;
+    const {position, duration, isPaused} = data;
+    if (!Number.isFinite(position) || p.ended) return;
+    p.playing = !isPaused;
+    if (p.playing) p.started = true;
+    $("aa-screen").classList.toggle("spin", p.playing);
+    // Alguns embeds voltam a zero ao terminar em vez de manter a duração.
+    const resetAtEnd = position === 0 && p.remaining <= 1200;
+    p.remaining = duration > 0 ? duration - position : Infinity;
+    if (isPaused && (p.remaining <= 250 || resetAtEnd)) trackEnded(p);
+    else updateLyricsByTime(position);
+  }
+
   function renderPlayerIfNeeded(room, current) {
     const hasSp = Boolean(current.spotify_id);
     const hasPreview = Boolean(current.preview_url);
-    const playerKey = `${room.album.id}::${current.id}::${state.playerMode}`;
+    const playerKey = `${room.album.id}::${room.current_index}::${current.id}::${state.playerMode}`;
     if (state.renderedPlayerKey === playerKey) return;
     state.renderedPlayerKey = playerKey;
+    const previous = state.playback;
+    const autoplay = previous && previous.index + 1 === room.current_index &&
+      (previous.ended || previous.playing);
+    const playback = state.playback = { index: room.current_index, started: false, playing: false, ended: false };
+    if (current.is_cover || !hasSp || state.playerMode !== "spotify") clearSpotify();
 
     stopPreviewAudio();
     const spWrap = $("spotify-player-wrap");
@@ -848,10 +898,11 @@ const WS_BASE = API_BASE
 
       // Usa Spotify IFrame API (para sincronizar letra + tradução em tempo real!) se já estiver carregada
       if (state.spotifyIframeApi) {
-        if (state.spotifyController && spWrap.querySelector("#sp-embed-mount")) {
-          if (state.spotifyControllerUri !== trackUri) {
+        if (state.spotifyController && spWrap.querySelector("iframe, #sp-embed-mount")) {
+          if (state.spotifyControllerUri !== trackUri || previous?.index !== room.current_index) {
             state.spotifyControllerUri = trackUri;
             state.spotifyController.loadUri(trackUri);
+            if (autoplay) state.spotifyController.play();
           }
           const bar = spWrap.querySelector(".aa-sp-mini-bar");
           if (bar) {
@@ -873,14 +924,11 @@ const WS_BASE = API_BASE
             mount,
             { uri: trackUri, width: "100%", height: 80, theme: "dark" },
             (controller) => {
+              if (state.playback !== playback) return controller.destroy?.();
               state.spotifyController = controller;
-              controller.addListener("playback_update", (e) => {
-                const d = e?.data;
-                if (!d) return;
-                $("aa-screen")?.classList.toggle("spin", !d.isPaused);
-                if (typeof d.position === "number") {
-                  updateLyricsByTime(d.position);
-                }
+              controller.addListener("playback_update", e => spotifyUpdate(controller, e?.data));
+              if (autoplay) controller.addListener("ready", () => {
+                if (state.playback === playback) controller.play();
               });
             }
           );
@@ -917,6 +965,9 @@ const WS_BASE = API_BASE
       $("audio-dur").textContent = "0:30";
       if (hasPreview) {
         audio.src = current.preview_url;
+        if (autoplay) audio.play().catch(() => {
+          if (state.playback === playback) showToast("Toque em play para liberar o áudio.");
+        });
         toggleBtn.disabled = false;
         toggleBtn.textContent = "▶";
         $("audio-label").textContent = "Prévia 30s";
@@ -962,7 +1013,7 @@ const WS_BASE = API_BASE
     }
     if (!resp.ok) return null;
     const data = await resp.json();
-    if (data && data.found) {
+    if (data && data.found && !data.translation_incomplete) {
       state.lyricsCache.set(key, data);
     }
     return data;
@@ -1077,7 +1128,10 @@ const WS_BASE = API_BASE
     const cur = lines[state.lyricsLineIndex] || lines[0];
     const next = lines[state.lyricsLineIndex + 1];
 
-    if (showTr && cur.tr) {
+    if (state.translatePt && !data.already_pt && (!cur.tr || cur.tr === cur.text)) {
+      tagEl.textContent = `Tradução indisponível · ${syncTag}`;
+    }
+    if (showTr && cur.tr && cur.tr !== cur.text) {
       linesEl.innerHTML = `
         <p class="aa-ly tr">${esc(cur.tr)}</p>
         <p class="aa-ly orig">${esc(cur.text)}</p>
@@ -1112,12 +1166,12 @@ const WS_BASE = API_BASE
       return;
     }
 
-    const showTr = state.translatePt && !data.already_pt;
+    const showTr = state.translatePt && !data.already_pt && data.lines.some(l => l.tr && l.tr !== l.text);
     $("dlg-lyrics-sub").textContent = showTr ? "Tradução em português + Original" : "Letra completa";
     listEl.innerHTML = data.lines
       .map((ln, idx) => {
         const timeStr = ln.time_ms !== null ? `<span class="aa-fl-time">${formatDuration(ln.time_ms)}</span>` : "";
-        if (showTr && ln.tr) {
+        if (showTr && ln.tr && ln.tr !== ln.text) {
           return `
             <li data-ly-idx="${idx}" class="${idx === state.lyricsLineIndex ? "active" : ""}">
               ${timeStr}
@@ -1425,7 +1479,22 @@ const WS_BASE = API_BASE
   }
 
   // ==================== INIT ====================
+  function highlightReaction() {
+    const value = $("input-my-reaction").value.trim();
+    document.querySelectorAll(".chip-btn").forEach(btn =>
+      btn.setAttribute("aria-pressed", String(btn.dataset.react === value)));
+  }
+
   function initUI() {
+    const motion = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
+    document.addEventListener("pointermove", event => {
+      if (!motion.matches || document.body.classList.contains("aa-voting")) return;
+      const surface = event.target.closest(".aa-box, .aa-search, .album-tile");
+      if (!surface) return;
+      const rect = surface.getBoundingClientRect();
+      surface.style.setProperty("--glow-x", (event.clientX - rect.left) + "px");
+      surface.style.setProperty("--glow-y", (event.clientY - rect.top) + "px");
+    });
     $("input-nickname").value = state.name;
     const picker = $("emoji-picker");
     picker.innerHTML = EMOJIS.map(
@@ -1486,9 +1555,10 @@ const WS_BASE = API_BASE
       const emoji = btn.dataset.react;
       const inp = $("input-my-reaction");
       inp.value = inp.value.trim() === emoji ? "" : emoji;
+      highlightReaction();
       triggerReactionUpdate(true);
     });
-    $("input-my-reaction").addEventListener("input", () => triggerReactionUpdate(false));
+    $("input-my-reaction").addEventListener("input", () => { highlightReaction(); triggerReactionUpdate(false); });
 
     function triggerReactionUpdate(immediate) {
       const current = state.room?.items?.[state.room.current_index];
@@ -1607,14 +1677,17 @@ const WS_BASE = API_BASE
       else audio.pause();
     });
     audio.addEventListener("play", () => {
+      if (state.playback) Object.assign(state.playback, { started: true, playing: true, ended: false });
       toggleBtn.textContent = "❚❚";
       $("aa-screen").classList.add("spin");
     });
     audio.addEventListener("pause", () => {
+      if (state.playback && state.playerMode === "preview") state.playback.playing = false;
       toggleBtn.textContent = "▶";
       $("aa-screen").classList.remove("spin");
     });
     audio.addEventListener("ended", () => {
+      if (state.playerMode === "preview") trackEnded(state.playback);
       toggleBtn.textContent = "▶";
       seek.value = "0";
       $("aa-screen").classList.remove("spin");
@@ -1654,6 +1727,16 @@ const WS_BASE = API_BASE
     // Controles da Letra + Tradução
     $("btn-toggle-translate").addEventListener("click", () => {
       state.translatePt = !state.translatePt;
+      if (state.translatePt && state.lyricsData?.translation_incomplete) {
+        const room = state.room;
+        const track = room.items[room.current_index];
+        const previous = state.lyricsData;
+        fetchLyricsCached(room.album, track).then(data => {
+          if (previous !== state.lyricsData || !data?.lines?.length) return;
+          state.lyricsData = data;
+          renderCurrentLyricsLine();
+        }).catch(() => showToast("Não foi possível atualizar a tradução."));
+      }
       renderCurrentLyricsLine();
     });
     $("btn-ly-prev").addEventListener("click", () => stepLyrics(-1));

@@ -411,50 +411,45 @@ async def _translate_lines_to_pt(
             unique_texts.append(t)
 
     detected_lang = ""
-    translated_unique = list(unique_texts)
+    translated_unique = [""] * len(unique_texts)
 
-    # Traduz em lotes de até ~2800 caracteres para respeitar limite de URL/payload
-    chunk_size = 25
-    sep = "\n"
-    for start in range(0, len(unique_texts), chunk_size):
-        batch = unique_texts[start : start + chunk_size]
-        joined = sep.join(batch)
+    async def translate_batch(start: int, batch: list[str]) -> None:
+        nonlocal detected_lang
+        params = {"client": "gtx", "sl": "auto", "tl": "pt", "dt": "t", "q": "\n".join(batch)}
+        url = "https://translate.googleapis.com/translate_a/single"
         try:
-            resp = await client.post(
-                "https://translate.googleapis.com/translate_a/single",
-                params={"client": "gtx", "sl": "auto", "tl": "pt", "dt": "t"},
-                data={"q": joined},
-            )
-            if resp.status_code != 200:
-                continue
-            data = resp.json()
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+            data = response.json()
             if not detected_lang and len(data) > 2 and isinstance(data[2], str):
                 detected_lang = data[2].lower()
             if detected_lang.startswith("pt"):
-                return list(texts), detected_lang
+                return
+            translated = "".join(seg[0] for seg in data[0] if seg and seg[0])
+            parts = [line.strip() for line in translated.splitlines()]
+        except (httpx.HTTPError, ValueError, TypeError, IndexError, KeyError):
+            return
 
-            full_tr = "".join(seg[0] for seg in (data[0] or []) if seg and seg[0])
-            tr_parts = [p.strip() for p in full_tr.splitlines()]
-            if len(tr_parts) == len(batch):
-                for offset, tr_line in enumerate(tr_parts):
-                    translated_unique[start + offset] = tr_line
-            else:
-                # Fallback seguro se a tradução juntou/quebrou alguma linha: traduz sub-lotes menores
-                for offset, single in enumerate(batch):
-                    try:
-                        r2 = await client.get(
-                            "https://translate.googleapis.com/translate_a/single",
-                            params={"client": "gtx", "sl": "auto", "tl": "pt", "dt": "t", "q": single},
-                        )
-                        if r2.status_code == 200:
-                            d2 = r2.json()
-                            translated_unique[start + offset] = "".join(
-                                seg[0] for seg in (d2[0] or []) if seg and seg[0]
-                            ).strip() or single
-                    except Exception:
-                        pass
-        except Exception:
-            continue
+        if len(parts) != len(batch):
+            # Não associe versos aos tempos errados se o serviço unir linhas.
+            if len(batch) > 1:
+                mid = len(batch) // 2
+                await translate_batch(start, batch[:mid])
+                await translate_batch(start + mid, batch[mid:])
+            return
+        for offset, (original, line) in enumerate(zip(batch, parts)):
+            if line.casefold() != original.casefold():
+                translated_unique[start + offset] = line
+
+    start = 0
+    while start < len(unique_texts):
+        batch = unique_texts[start:start + 20]
+        while len(batch) > 1 and len("\n".join(batch).encode()) > 1200:
+            batch.pop()
+        await translate_batch(start, batch)
+        if detected_lang.startswith("pt"):
+            return list(texts), detected_lang
+        start += len(batch)
 
     mapped = [translated_unique[seen[t]] for t in texts]
     return mapped, detected_lang
@@ -591,6 +586,8 @@ async def get_track_lyrics(
             "already_pt": already_pt,
             "lines": lines,
         }
-        _LYRICS_CACHE[cache_key] = result
+        result["translation_incomplete"] = not already_pt and not all(tr_texts)
+        if not result["translation_incomplete"]:
+            _LYRICS_CACHE[cache_key] = result
         return result
 
