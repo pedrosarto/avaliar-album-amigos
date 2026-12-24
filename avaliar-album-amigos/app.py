@@ -15,13 +15,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import catalogs
 from music_api import (
     get_deezer_album,
     get_itunes_album,
     get_spotify_entity,
     get_track_lyrics,
     merge_spotify_into_album,
-    search_albums,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -318,32 +318,54 @@ async def check_room(code: str) -> dict[str, Any]:
 
 
 @app.get("/api/music/search")
-async def api_search_albums(q: str = Query(..., min_length=1, max_length=120)) -> dict[str, Any]:
-    results = await search_albums(q, limit=12)
-    return {"results": results}
+async def api_search_albums(q: str = Query(..., min_length=1, max_length=120),
+                            provider: str = "all") -> dict[str, Any]:
+    if not q.strip() or provider not in ("all", *catalogs.PROVIDERS):
+        raise HTTPException(400, "Informe um nome e uma fonte de busca válida.")
+    return await catalogs.search(q.strip(), provider)
+
+
+@app.get("/api/music/link")
+async def api_link(url: str = Query(..., min_length=5, max_length=2048)):
+    try:
+        source, key = catalogs.parse_link(url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return await api_get_album(source, key)
+
+
+@app.get("/api/music/artwork/{key}")
+async def api_artwork(key: str):
+    try:
+        return {"motion": await catalogs.motion_art(key)}
+    except Exception:
+        # A arte em movimento é opcional e o token nunca sai do servidor.
+        return {"motion": None}
 
 
 @app.get("/api/music/album/{source}/{album_id}")
 async def api_get_album(source: str, album_id: str) -> dict[str, Any]:
     try:
-        if source == "itunes":
+        if source == "itunes" and album_id.isdecimal():
             album = await get_itunes_album(album_id)
-        elif source == "deezer":
+        elif source == "deezer" and album_id.isdecimal():
             album = await get_deezer_album(album_id)
         else:
-            raise HTTPException(status_code=400, detail="Fonte de álbum inválida.")
+            album = await catalogs.load(source, album_id)
+        await catalogs.match_apple(album)
         album["tracks"] = album["tracks"][:MAX_TRACKS]
         return {"album": album}
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(400, "Confira o link ou selecione outro álbum público.") from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="Erro ao carregar faixas do álbum. Tente novamente.") from exc
+        raise HTTPException(502, "Não foi possível carregar as faixas. Tente outra fonte.") from exc
 
 
 @app.get("/api/music/spotify")
 async def api_get_spotify(url: str = Query(..., min_length=10, max_length=400)) -> dict[str, Any]:
     try:
         entity = await get_spotify_entity(url)
+        await catalogs.match_apple(entity)
         entity["tracks"] = entity["tracks"][:MAX_TRACKS]
         return {"album": entity}
     except ValueError as exc:

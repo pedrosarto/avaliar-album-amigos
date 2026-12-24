@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/static/styles.css?v=5">
+  <link rel="stylesheet" href="/static/styles.css?v=6">
 </head>
 <body class="hub">
   <header class="topbar" id="topbar">
@@ -70,7 +70,7 @@
           <div class="aa-box aa-box-live">
             <p class="aa-box-kicker kicker-live">Anfitrião</p>
             <h2>Criar sala privada</h2>
-            <p class="note">Gere um código de 4 caracteres, escolha o álbum ou playlist do Spotify e comande as faixas.</p>
+            <p class="note">Gere um código de 4 caracteres, escolha um álbum ou playlist e comande as faixas.</p>
             <button type="button" class="btn btn-live" id="btn-create-room">Criar sala com código →</button>
           </div>
 
@@ -113,35 +113,23 @@
           <div id="setup-host-panel">
             <p class="eyebrow">Sala <span id="setup-code-inline">----</span> · Anfitrião</p>
             <h1>Escolha o álbum</h1>
-            <p class="lede">
-              Busque pelo nome do álbum/artista ou cole o link de um álbum ou playlist do Spotify.
-            </p>
-
-            <form class="live-form aa-search" id="form-search-album">
-              <input
-                class="live-input"
-                id="input-album-query"
-                placeholder="Nome do álbum ou do artista"
-                autocomplete="off"
-                spellcheck="false"
-                aria-label="Buscar álbum"
-              >
-              <button type="submit" class="btn" id="btn-search-album">Buscar</button>
+            <p class="lede">Busque por álbum ou artista, ou cole um link da plataforma.</p>
+            <form id="form-search-album">
+              <div class="catalog-sources" role="group" aria-label="Onde buscar">
+                <button type="button" data-provider="all" aria-pressed="true">Todos</button>
+                <button type="button" data-provider="spotify" aria-pressed="false">Spotify</button>
+                <button type="button" data-provider="youtube" aria-pressed="false">YouTube</button>
+                <button type="button" data-provider="apple" aria-pressed="false">Apple Music</button>
+              </div>
+              <div class="live-form aa-search">
+                <input class="live-input" type="search" id="input-album-query" maxlength="2048"
+                  placeholder="Álbum, artista ou link" autocomplete="off" spellcheck="false"
+                  aria-label="Álbum, artista ou link" required>
+                <button type="submit" class="btn" id="btn-search-album">Buscar</button>
+              </div>
             </form>
             <p class="note" id="search-status" role="status"></p>
-
-            <form class="live-form aa-search aa-pl-form" id="form-spotify-direct">
-              <input
-                class="live-input"
-                id="input-spotify-direct"
-                placeholder="Ou cole o link de um álbum ou playlist do Spotify"
-                autocomplete="off"
-                spellcheck="false"
-                aria-label="Link do Spotify"
-              >
-              <button type="submit" class="btn btn-ghost" id="btn-spotify-direct">Carregar Spotify</button>
-            </form>
-            <p class="note" id="spotify-direct-status" role="status"></p>
+            <div id="catalog-links"></div>
 
             <div class="aa-results" id="search-results"></div>
 
@@ -160,6 +148,7 @@
                   <h2 id="prep-title"></h2>
                   <p class="note" id="prep-artist"></p>
                   <p class="note" id="prep-track-count"></p>
+                  <a class="link-btn small" id="apple-album" target="_blank" rel="noopener" hidden>Abrir no Apple Music ↗</a>
                 </div>
               </div>
 
@@ -367,6 +356,7 @@
             <div class="aa-pl-opts">
               <span class="aa-pl-links">
                 <a class="link-btn small" id="link-track-spotify" target="_blank" rel="noopener">Spotify ↗</a>
+                <a class="link-btn small" id="link-track-apple" target="_blank" rel="noopener" hidden>Apple Music ↗</a>
                 <a class="link-btn small" id="link-track-youtube" target="_blank" rel="noopener">YouTube ↗</a>
                 <button type="button" class="link-btn small" id="btn-mode-toggle" hidden>Trocar player</button>
                 <button type="button" class="link-btn small" id="btn-spotify-help" hidden>Só toca prévia?</button>
@@ -539,7 +529,8 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <script src="/static/config.js?v=2"></script>
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/motion.js?v=1"></script>
+  <script src="/static/app.js?v=6"></script>
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 </body>
 </html>

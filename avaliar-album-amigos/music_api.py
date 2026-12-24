@@ -43,7 +43,7 @@ def parse_spotify_url(raw: str) -> tuple[str, str] | None:
     return None
 
 
-async def search_albums(query: str, limit: int = 12) -> list[dict[str, Any]]:
+async def search_albums(query: str, limit: int = 12, *, provider: str = "auto") -> list[dict[str, Any]]:
     """Busca álbuns por nome ou artista usando iTunes Search API com fallback para Deezer."""
     q = query.strip()
     if not q:
@@ -51,35 +51,32 @@ async def search_albums(query: str, limit: int = 12) -> list[dict[str, Any]]:
 
     async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
         # 1. Tenta iTunes (catálogo enorme no BR + prévias de áudio)
-        try:
+        if provider != "deezer":
             resp = await client.get(
                 "https://itunes.apple.com/search",
                 params={"term": q, "entity": "album", "limit": limit, "country": "BR"},
             )
-            if resp.status_code == 200:
-                data = resp.json()
-                results = []
-                for item in data.get("results", []):
-                    cid = item.get("collectionId")
-                    if not cid:
-                        continue
-                    results.append(
-                        {
-                            "id": str(cid),
-                            "source": "itunes",
-                            "title": item.get("collectionName", "Álbum"),
-                            "artist": item.get("artistName", "Artista"),
-                            "cover": _upgrade_itunes_cover(item.get("artworkUrl100")),
-                            "year": _extract_year(item.get("releaseDate")),
-                            "track_count": item.get("trackCount", 0),
-                            "genre": item.get("primaryGenreName", ""),
-                        }
-                    )
-                if results:
-                    return results
-        except Exception:
-            pass
-
+            resp.raise_for_status()
+            data = resp.json()
+            results = []
+            for item in data.get("results", []):
+                cid = item.get("collectionId")
+                if not cid:
+                    continue
+                results.append(
+                    {
+                        "id": str(cid),
+                        "source": "itunes",
+                        "title": item.get("collectionName", "Álbum"),
+                        "artist": item.get("artistName", "Artista"),
+                        "cover": _upgrade_itunes_cover(item.get("artworkUrl100")),
+                        "year": _extract_year(item.get("releaseDate")),
+                        "track_count": item.get("trackCount", 0),
+                        "genre": item.get("primaryGenreName", ""),
+                    }
+                )
+            if results or provider == "apple":
+                return results
         # 2. Fallback: Deezer API pública
         try:
             resp = await client.get(
@@ -115,12 +112,12 @@ async def search_albums(query: str, limit: int = 12) -> list[dict[str, Any]]:
     return []
 
 
-async def get_itunes_album(collection_id: str) -> dict[str, Any]:
+async def get_itunes_album(collection_id: str, country: str = "BR") -> dict[str, Any]:
     """Busca metadados completos e lista de faixas de um álbum no iTunes."""
     async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
         resp = await client.get(
             "https://itunes.apple.com/lookup",
-            params={"id": collection_id, "entity": "song", "country": "BR"},
+            params={"id": collection_id, "entity": "song", "country": country.upper(), "limit": 200},
         )
         resp.raise_for_status()
         rows = resp.json().get("results", [])
@@ -141,6 +138,7 @@ async def get_itunes_album(collection_id: str) -> dict[str, Any]:
         tracks.append(
             {
                 "id": f"t_{idx}",
+                "apple_track_id": str(t.get("trackId") or ""),
                 "number": idx,
                 "title": t.get("trackName", f"Faixa {idx}"),
                 "artist": t.get("artistName") or album_artist,

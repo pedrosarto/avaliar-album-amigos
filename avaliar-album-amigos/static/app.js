@@ -238,7 +238,19 @@ const WS_BASE = API_BASE
     img.src = coverUrl;
   }
 
+  function syncEditorialArt() {
+    const room = state.room;
+    const setup = room?.phase === "setup";
+    const album = setup ? room.preview_album : room?.album;
+    const id = $("dlg-cover").open ? "dlg-cover-img" : setup
+      ? (isHost() ? "prep-cover" : "guest-preview-cover")
+      : room?.phase === "playing" ? "play-cover" : "res-cover";
+    editorialArt.sync(API_BASE, album?.apple_key, album ? $(id) : null);
+  }
+
   function initArtwork() {
+    editorialArt.motion.addEventListener("change", syncEditorialArt);
+    $("dlg-cover").addEventListener("close", syncEditorialArt);
     function setMotion(enabled) {
       document.documentElement.classList.toggle("art-still", !enabled);
       $("btn-toggle-art").textContent = enabled ? "Ver capa original" : "Animar capas";
@@ -248,6 +260,7 @@ const WS_BASE = API_BASE
       const enabled = document.documentElement.classList.contains("art-still");
       setMotion(enabled);
       saveJSON("discoclub_motion", enabled);
+      syncEditorialArt();
     });
   }
 
@@ -422,6 +435,8 @@ const WS_BASE = API_BASE
     state.intentionalLeave = true;
     cleanupSocket();
     state.room = null;
+    searchController?.abort();
+    syncEditorialArt();
     state.roomCode = null;
     state.renderedTrackKey = null;
     state.renderedPlayerKey = null;
@@ -454,6 +469,7 @@ const WS_BASE = API_BASE
       applyStageArtwork(room.album?.cover || "");
       renderResults(room);
     }
+    syncEditorialArt();
   }
 
   // ==================== SETUP ====================
@@ -499,10 +515,10 @@ const WS_BASE = API_BASE
         $("prep-artist").textContent = [prep.artist, prep.year].filter(Boolean).join(" · ");
         const n = (prep.tracks || []).length;
         const hasSp = (prep.tracks || []).some((t) => Boolean(t.spotify_id));
-        $("prep-track-count").textContent = `${n} ${n === 1 ? "faixa" : "faixas"} · ${
-          hasSp ? "Player do Spotify pronto ✓" : "Prévias 30s prontas"
-        }`;
-        $("prep-source-badge").textContent = hasSp ? "Spotify + Prévias" : "Catálogo · Prévias 30s";
+        $("prep-track-count").textContent = n + (n === 1 ? " faixa" : " faixas");
+        $("prep-source-badge").textContent = sources[prep.source] || "Catálogo";
+        $("apple-album").hidden = !appleLink(prep);
+        $("apple-album").href = appleLink(prep);
         $("prep-spotify-enrich").hidden = hasSp;
         if (prep.spotify_search_url) $("link-search-spotify").href = prep.spotify_search_url;
       } else {
@@ -543,75 +559,86 @@ const WS_BASE = API_BASE
     }
   }
 
-  async function searchAlbumsQuery(q) {
+  const sources = { apple: "Apple Music", spotify: "Spotify", youtube: "YouTube", deezer: "Deezer" };
+  let provider = "all";
+  let searchController;
+
+  function appleLink(album) {
+    const match = /^([a-z]{2})-(\d+)$/.exec(album?.apple_key);
+    return match ? `https://music.apple.com/${match[1]}/album/${match[2]}` : "";
+  }
+
+  function showCatalogLinks(query, names) {
+    const q = encodeURIComponent(query);
+    const links = {
+      spotify: "https://open.spotify.com/search/" + q + "/albums",
+      apple: "https://music.apple.com/br/search?term=" + q,
+      youtube: "https://music.youtube.com/search?q=" + q,
+    };
+    $("catalog-links").replaceChildren(...names.filter(name => links[name]).map(name => {
+      const a = document.createElement("a");
+      a.dataset.provider = name;
+      a.href = links[name];
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = `Buscar em ${sources[name]} ↗`;
+      return a;
+    }));
+  }
+
+  async function catalogRequest(path, query = "") {
+    searchController?.abort();
+    searchController = new AbortController();
+    const { signal } = searchController;
     const status = $("search-status");
     const grid = $("search-results");
     status.className = "note";
-    status.textContent = "Buscando álbuns…";
-    grid.innerHTML = "";
+    status.textContent = query ? "Buscando álbuns…" : "Carregando faixas…";
+    $("catalog-links").replaceChildren();
+    if (query) grid.replaceChildren();
     try {
-      const resp = await fetch(`${API_BASE}/api/music/search?q=${encodeURIComponent(q)}`);
+      const resp = await fetch(API_BASE + "/api/music/" + path, { signal });
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.detail || "Falha na busca.");
-      const list = data.results || [];
-      if (!list.length) {
-        status.textContent = "Nenhum álbum encontrado. Tente outro nome ou cole o link do Spotify abaixo.";
+      if (signal.aborted) return;
+      if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Confira o nome ou link.");
+      if (data.album) {
+        grid.replaceChildren();
+        status.textContent = "";
+        $("input-enrich-spotify").value = "";
+        $("enrich-status").textContent = "";
+        sendWS({ type: "preview_album", album: data.album, include_cover_vote: $("chk-include-cover").checked });
         return;
       }
-      status.textContent = `${list.length} resultados — clique no álbum para carregar:`;
-      grid.innerHTML = list
-        .map(
-          (alb) => `
-          <button type="button" class="album-tile" data-source="${esc(alb.source)}" data-id="${esc(alb.id)}">
-            <img src="${esc(alb.cover)}" alt="" loading="lazy">
-            <span class="album-tile-title">${esc(alb.title)}</span>
-            <span class="album-tile-artist">${esc(alb.artist)}${alb.year ? ` · ${esc(alb.year)}` : ""}</span>
-          </button>
-        `
-        )
-        .join("");
+      const list = data.results || [];
+      const unavailable = Object.keys(data.warnings || {});
+      const summary = list.length ? "Selecione um resultado." :
+        unavailable.length ? "" : "Nenhum resultado. Tente outro nome.";
+      status.textContent = [summary, ...Object.values(data.warnings || {})].filter(Boolean).join(" ");
+      showCatalogLinks(query, unavailable);
+      grid.innerHTML = list.map(alb => `
+        <button type="button" class="album-tile" data-source="${esc(alb.source)}" data-id="${esc(alb.id)}">
+          <img src="${esc(alb.cover)}" alt="" loading="lazy">
+          <span class="source-name">${esc(sources[alb.source] || "Catálogo")}</span>
+          <span class="album-tile-title">${esc(alb.title)}</span>
+          <span class="album-tile-artist">${esc(alb.artist)}${alb.year ? ` · ${esc(alb.year)}` : ""}</span>
+        </button>`).join("");
     } catch (err) {
+      if (signal.aborted) return;
       status.className = "note error";
-      status.textContent = err.message || "Erro ao buscar álbuns.";
+      status.textContent = err.message || "Não foi possível buscar agora.";
+      if (query) showCatalogLinks(query, provider === "all" ? ["spotify", "youtube", "apple"] : [provider]);
     }
   }
 
-  async function selectCatalogAlbum(source, id) {
-    const status = $("search-status");
-    status.className = "note";
-    status.textContent = "Carregando faixas do álbum…";
-    try {
-      const resp = await fetch(`${API_BASE}/api/music/album/${encodeURIComponent(source)}/${encodeURIComponent(id)}`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.detail || "Não foi possível carregar.");
-      $("search-results").innerHTML = "";
-      status.className = "note ok";
-      status.textContent = `"${data.album.title}" carregado (${data.album.tracks.length} faixas).`;
-      $("input-enrich-spotify").value = "";
-      $("enrich-status").textContent = "";
-      sendWS({ type: "preview_album", album: data.album, include_cover_vote: $("chk-include-cover").checked });
-    } catch (err) {
-      status.className = "note error";
-      status.textContent = err.message || "Erro ao carregar álbum.";
+  function searchAlbumsQuery(q) {
+    if (/^(?:https?:\/\/|spotify:|(?:music\.|open\.|www\.|m\.)?(?:spotify\.com|youtube\.com|youtu\.be|apple\.com)\/)/i.test(q)) {
+      return catalogRequest("link?url=" + encodeURIComponent(q));
     }
-  }
-
-  async function loadSpotifyDirect(url) {
-    const status = $("spotify-direct-status");
-    status.className = "note";
-    status.textContent = "Carregando do Spotify…";
-    try {
-      const resp = await fetch(`${API_BASE}/api/music/spotify?url=${encodeURIComponent(url)}`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.detail || "Link do Spotify inválido.");
-      $("search-results").innerHTML = "";
-      status.className = "note ok";
-      status.textContent = `Spotify carregado: "${data.album.title}" (${data.album.tracks.length} faixas).`;
-      sendWS({ type: "preview_album", album: data.album, include_cover_vote: $("chk-include-cover").checked });
-    } catch (err) {
-      status.className = "note error";
-      status.textContent = err.message || "Erro ao carregar link do Spotify.";
+    if (q.length > 120) {
+      $("search-status").textContent = "Use até 120 caracteres para a busca por nome.";
+      return;
     }
+    return catalogRequest("search?" + new URLSearchParams({ q, provider }), q);
   }
 
   async function enrichWithSpotify() {
@@ -931,7 +958,12 @@ const WS_BASE = API_BASE
     $("link-track-spotify").href = current.spotify_id
       ? `https://open.spotify.com/track/${current.spotify_id}`
       : `https://open.spotify.com/search/${searchQ}`;
-    $("link-track-youtube").href = `https://www.youtube.com/results?search_query=${searchQ}`;
+    $("link-track-youtube").href = current.youtube_id
+      ? "https://www.youtube.com/watch?v=" + encodeURIComponent(current.youtube_id)
+      : `https://www.youtube.com/results?search_query=${searchQ}`;
+    const apple = appleLink(room.album);
+    $("link-track-apple").hidden = !apple;
+    $("link-track-apple").href = apple + (current.apple_track_id ? "?i=" + encodeURIComponent(current.apple_track_id) : "");
     $("btn-mode-toggle").hidden = !(hasSp && hasPreview);
     $("btn-spotify-help").hidden = !hasSp;
 
@@ -1022,7 +1054,7 @@ const WS_BASE = API_BASE
         audio.removeAttribute("src");
         toggleBtn.disabled = true;
         toggleBtn.textContent = "–";
-        $("audio-label").textContent = "Sem prévia — abra no Spotify/YouTube";
+        $("audio-label").textContent = "Sem prévia · abra na plataforma";
       }
       screen.classList.remove("spin");
     }
@@ -1642,14 +1674,20 @@ const WS_BASE = API_BASE
       const q = $("input-album-query").value.trim();
       if (q) searchAlbumsQuery(q);
     });
-    $("form-spotify-direct").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const url = $("input-spotify-direct").value.trim();
-      if (url) loadSpotifyDirect(url);
+    document.querySelector(".catalog-sources").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-provider]");
+      if (!btn || btn.dataset.provider === provider) return;
+      provider = btn.dataset.provider;
+      document.querySelectorAll(".catalog-sources button").forEach(b =>
+        b.setAttribute("aria-pressed", String(b === btn)));
+      const input = $("input-album-query");
+      input.placeholder = provider === "all" ? "Álbum, artista ou link" : "Buscar em " + sources[provider];
+      if (input.value.trim()) searchAlbumsQuery(input.value.trim());
+      else input.focus();
     });
     $("search-results").addEventListener("click", (e) => {
       const tile = e.target.closest(".album-tile");
-      if (tile) selectCatalogAlbum(tile.dataset.source, tile.dataset.id);
+      if (tile) catalogRequest("album/" + encodeURIComponent(tile.dataset.source) + "/" + encodeURIComponent(tile.dataset.id));
     });
     $("btn-enrich-spotify").addEventListener("click", enrichWithSpotify);
     $("btn-change-album").addEventListener("click", () => {
@@ -1746,6 +1784,7 @@ const WS_BASE = API_BASE
       setCover("dlg-cover-img", album.cover);
       $("dlg-cover-caption").textContent = `${album.title} — ${album.artist}`;
       $("dlg-cover").showModal();
+      syncEditorialArt();
     });
     $("btn-close-cover").addEventListener("click", () => $("dlg-cover").close());
     $("dlg-cover").addEventListener("click", (e) => {
