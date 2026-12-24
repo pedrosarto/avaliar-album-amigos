@@ -152,14 +152,16 @@ const WS_BASE = API_BASE
 
   // Extrai uma cor vibrante da capa para o --aa-acc (igual ao Conteudinho)
   function extractCoverAccent(coverUrl) {
-    if (!coverUrl || state.accentCoverUrl === coverUrl) return;
+    if (state.accentCoverUrl === coverUrl) return;
     state.accentCoverUrl = coverUrl;
     const root = document.documentElement;
     root.style.setProperty("--aa-acc", "#ffd23f");
+    if (!coverUrl) return;
 
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
+      if (state.accentCoverUrl !== coverUrl) return;
       try {
         const c = document.createElement("canvas");
         c.width = 24;
@@ -200,7 +202,7 @@ const WS_BASE = API_BASE
       const el = $(id);
       if (el) el.style.backgroundImage = safeUrl;
     });
-    if (coverUrl) extractCoverAccent(coverUrl);
+    extractCoverAccent(coverUrl);
   }
 
   function setView(name) {
@@ -1485,7 +1487,25 @@ const WS_BASE = API_BASE
       btn.setAttribute("aria-pressed", String(btn.dataset.react === value)));
   }
 
+  function initStageCursor() {
+    const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    document.querySelectorAll(".aa-screen, .aa-dock-box").forEach(surface => {
+      const glow = document.createElement("span");
+      glow.className = "aa-cursor";
+      glow.setAttribute("aria-hidden", "true");
+      surface.appendChild(glow);
+
+      surface.addEventListener("pointermove", event => {
+        if (!motion.matches || event.pointerType === "touch") return;
+        const rect = glow.getBoundingClientRect();
+        glow.style.setProperty("--cursor-x", (event.clientX - rect.left) + "px");
+        glow.style.setProperty("--cursor-y", (event.clientY - rect.top) + "px");
+      });
+    });
+  }
+
   function initUI() {
+    initStageCursor();
     const motion = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
     document.addEventListener("pointermove", event => {
       if (!motion.matches || document.body.classList.contains("aa-voting")) return;
