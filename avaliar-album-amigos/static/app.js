@@ -38,7 +38,7 @@ const WS_BASE = API_BASE
     savedResultKey: null,
     accentCoverUrl: null,
     voteDebounce: null,
-    reactDebounce: null,
+    myScore: null,
     translatePt: true,
     lyricsCache: new Map(),
     lyricsTrackKey: null,
@@ -772,7 +772,8 @@ const WS_BASE = API_BASE
     const trackKey = `${room.album.id}::${room.current_index}::${current.id}`;
     const trackChanged = state.renderedTrackKey !== trackKey;
     if (trackChanged) {
-      clearTimeout(state.reactDebounce);
+      clearTimeout(state.voteDebounce);
+      state.voteDebounce = null;
       state.renderedTrackKey = trackKey;
       const keepPreview = state.playerMode === "preview" && state.playback?.started && current.preview_url;
       state.playerMode = current.spotify_id && !keepPreview ? "spotify" : "preview";
@@ -794,29 +795,26 @@ const WS_BASE = API_BASE
     }
   }
 
+  function displayMyScore(score) {
+    state.myScore = score;
+    const output = $("my-score");
+    output.value = formatScore(score);
+    output.className = scoreClass(score);
+  }
+
   function syncMyVoteInputsFromRoom(room, itemId, force) {
     const myVote = room.votes?.[itemId]?.[clientId];
-    const scoreInput = $("input-my-score");
     const slider = $("slider-my-score");
     const reactInput = $("input-my-reaction");
-    $("btn-clear-my-vote").hidden = !myVote;
-
-    if (force || document.activeElement !== scoreInput) {
-      scoreInput.value = myVote ? formatScore(myVote.score) : "";
-    }
-    scoreInput.className = `aa-mine-in ${myVote ? scoreClass(myVote.score) : ""}`;
+    if (!force && state.voteDebounce) return;
     if (force || document.activeElement !== slider) {
-      slider.value = myVote ? String(myVote.score) : "7.5";
+      slider.value = myVote?.score ?? slider.defaultValue;
+      displayMyScore(myVote?.score ?? null);
     }
     if (force || document.activeElement !== reactInput) {
       reactInput.value = myVote?.reaction || "";
+      highlightReaction();
     }
-
-    highlightReaction();
-    document.querySelectorAll(".qscore-btn").forEach((btn) => {
-      const val = Number(btn.dataset.score);
-      btn.classList.toggle("active", Boolean(myVote) && Math.abs(myVote.score - val) < 0.05);
-    });
   }
 
   function clearSpotify() {
@@ -1204,20 +1202,19 @@ const WS_BASE = API_BASE
     $("aa-screen")?.classList.remove("spin");
   }
 
-  function submitMyVote(scoreVal, immediate = true) {
+  function submitMyVote(delay = 0) {
     const room = state.room;
-    if (!room || room.phase !== "playing") return;
-    const current = room.items?.[room.current_index];
-    if (!current) return;
-
-    const num = Math.round(Math.max(0, Math.min(10, Number(scoreVal))) * 10) / 10;
-    if (Number.isNaN(num)) return;
-
+    if (room?.phase !== "playing" || state.myScore === null) return;
+    const current = room.items[room.current_index];
+    const score = state.myScore;
     const reaction = $("input-my-reaction").value.trim();
-    const fire = () => sendWS({ type: "vote", item_id: current.id, score: num, reaction });
+    const fire = () => {
+      state.voteDebounce = null;
+      sendWS({ type: "vote", item_id: current.id, score, reaction });
+    };
     clearTimeout(state.voteDebounce);
-    if (immediate) fire();
-    else state.voteDebounce = setTimeout(fire, 110);
+    if (delay) state.voteDebounce = setTimeout(fire, delay);
+    else fire();
   }
 
   // ==================== RESULTS STAGE (PALCO RESULTADO CONTEUDINHO) ====================
@@ -1534,39 +1531,19 @@ const WS_BASE = API_BASE
       saveJSON(PROFILE_KEY, { name: state.name, emoji: state.emoji });
     });
 
-    // Botões rápidos 0..10
-    const quickBox = $("quick-scores");
-    quickBox.innerHTML = Array.from({ length: 11 }, (_, n) => `<button type="button" class="qscore-btn" data-score="${n}">${n}</button>`).join("");
-    quickBox.addEventListener("click", (e) => {
-      const btn = e.target.closest(".qscore-btn");
-      if (!btn) return;
-      const score = Number(btn.dataset.score);
-      $("input-my-score").value = formatScore(score);
-      $("slider-my-score").value = String(score);
-      submitMyVote(score, true);
+    const slider = $("slider-my-score");
+    slider.addEventListener("input", () => {
+      displayMyScore(slider.valueAsNumber);
+      submitMyVote(110);
     });
-
-    $("slider-my-score").addEventListener("input", (e) => {
-      const val = Number(e.target.value);
-      $("input-my-score").value = formatScore(val);
-      submitMyVote(val, false);
+    slider.addEventListener("change", () => {
+      if (state.voteDebounce) submitMyVote();
     });
-
-    $("input-my-score").addEventListener("input", (e) => {
-      const cleaned = e.target.value.replace(",", ".").replace(/[^0-9.]/g, "");
-      const num = parseFloat(cleaned);
-      if (!Number.isNaN(num) && num >= 0 && num <= 10) {
-        $("slider-my-score").value = String(num);
-        submitMyVote(num, false);
-      }
-    });
-
-    $("btn-clear-my-vote").addEventListener("click", () => {
-      const current = state.room?.items?.[state.room.current_index];
-      if (!current) return;
-      $("input-my-score").value = "";
-      $("input-my-reaction").value = "";
-      sendWS({ type: "clear_vote", item_id: current.id });
+    // Um clique no ponto inicial também registra a nota, mesmo sem mudar o valor.
+    slider.addEventListener("click", () => {
+      if (state.myScore !== null) return;
+      displayMyScore(slider.valueAsNumber);
+      submitMyVote();
     });
 
     $("reaction-chips").addEventListener("click", (e) => {
@@ -1576,22 +1553,12 @@ const WS_BASE = API_BASE
       const inp = $("input-my-reaction");
       inp.value = inp.value.trim() === emoji ? "" : emoji;
       highlightReaction();
-      triggerReactionUpdate(true);
+      submitMyVote();
     });
-    $("input-my-reaction").addEventListener("input", () => { highlightReaction(); triggerReactionUpdate(false); });
-
-    function triggerReactionUpdate(immediate) {
-      const current = state.room?.items?.[state.room.current_index];
-      if (!current) return;
-      const myExisting = state.room.votes?.[current.id]?.[clientId];
-      const rawScore = $("input-my-score").value.replace(",", ".");
-      const score = myExisting ? myExisting.score : parseFloat(rawScore);
-      if (Number.isNaN(score)) return;
-      clearTimeout(state.reactDebounce);
-      const fire = () => submitMyVote(score, true);
-      if (immediate) fire();
-      else state.reactDebounce = setTimeout(fire, 250);
-    }
+    $("input-my-reaction").addEventListener("input", () => {
+      highlightReaction();
+      submitMyVote(250);
+    });
 
     // Lobby & Header
     $("btn-create-room").addEventListener("click", createRoom);

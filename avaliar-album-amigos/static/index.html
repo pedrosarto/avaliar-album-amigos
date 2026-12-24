@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/static/styles.css?v=3">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
 </head>
 <body class="hub">
   <header class="topbar" id="topbar">
@@ -366,22 +366,9 @@
           </div>
         </div>
 
-        <!-- Sua Nota (input grande sublinhado pontilhado + slider + atalhos 0..10) -->
         <div class="aa-dock-box aa-dock-mine">
-          <div class="aa-dock-mine-top">
-            <label class="aa-dock-t" for="input-my-score">Sua nota</label>
-            <button type="button" class="link-btn small" id="btn-clear-my-vote" hidden>Limpar</button>
-          </div>
-          <input
-            class="aa-mine-in"
-            id="input-my-score"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="–"
-            maxlength="4"
-          >
-          <input type="range" id="slider-my-score" min="0" max="10" step="0.1" value="7.5" aria-label="Sua nota (arrastar)">
-          <div class="aa-quick-nums" id="quick-scores" role="group" aria-label="Notas rápidas de 0 a 10"></div>
+          <output id="my-score" for="slider-my-score" aria-label="Sua nota">–</output>
+          <input type="range" id="slider-my-score" min="0" max="10" step="0.1" value="7.5" aria-label="Sua nota">
         </div>
 
         <!-- Reação / Comentário rápido -->
@@ -526,7 +513,7 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <script src="/static/config.js?v=2"></script>
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 </body>
 </html>
