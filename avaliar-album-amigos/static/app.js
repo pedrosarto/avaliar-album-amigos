@@ -150,59 +150,105 @@ const WS_BASE = API_BASE
     }, 2800);
   }
 
-  // Extrai uma cor vibrante da capa para o --aa-acc (igual ao Conteudinho)
-  function extractCoverAccent(coverUrl) {
+  // A moldura permanece fixa. Só trocamos a arte quando muda a URL,
+  // para que os votos e a troca de faixa não reiniciem o movimento.
+  function setCover(id, url) {
+    const image = $(id);
+    const frame = image.closest(".aa-cover");
+    if ((image.getAttribute("src") || "") === url) return;
+    frame.classList.remove("has-art");
+    if (!url) {
+      image.removeAttribute("src");
+      return;
+    }
+    image.onload = () => frame.classList.add("has-art");
+    image.onerror = () => frame.classList.remove("has-art");
+    image.src = url;
+  }
+
+  // Uma única amostra por álbum define o foco da câmera, a luz e as áreas
+  // de névoa. A máscara protege os contornos e os detalhes de alto contraste.
+  function sampleArtwork(img) {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, size, size);
+    const pixels = ctx.getImageData(0, 0, size, size);
+    const data = pixels.data;
+    let best, bestScore = 0, weight = 0, cx = 0, cy = 0, warmth = 0, light = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const x = (i / 4) % size, y = Math.floor(i / 4 / size);
+      const max = Math.max(r, g, b);
+      const sat = max ? (max - Math.min(r, g, b)) / max : 0;
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const edge = (x ? Math.abs(g - data[i - 3]) : 0)
+        + (y ? Math.abs(g - data[i - 4 * size + 1]) : 0);
+      const focus = (edge + 20 * sat) * data[i + 3] / 255;
+      weight += focus;
+      cx += x * focus;
+      cy += y * focus;
+      warmth += (r - b) * lum;
+      light += lum;
+      const score = sat * (1 - Math.abs(lum - 0.6));
+      if (lum >= .25 && lum <= .9 && score > bestScore) {
+        bestScore = score;
+        best = [r, g, b];
+      }
+      data[i + 3] *= (.18 + .82 * Math.sqrt(lum)) / (1 + edge / 30);
+    }
+    const root = document.documentElement;
+    if (bestScore > .18) {
+      const boost = v => Math.min(255, Math.round(v * .85 + 45));
+      root.style.setProperty("--aa-acc", `rgb(${best.map(boost).join(" ")})`);
+    }
+    if (weight) {
+      const percent = n => Math.max(24, Math.min(76, 100 * n / weight / (size - 1)));
+      root.style.setProperty("--art-focus", `${percent(cx)}% ${percent(cy)}%`);
+    }
+    root.classList.toggle("art-cool", warmth < -6 * light);
+    ctx.putImageData(pixels, 0, 0);
+    root.style.setProperty("--art-mask", `url("${canvas.toDataURL()}")`);
+  }
+
+  function applyStageArtwork(coverUrl) {
     if (state.accentCoverUrl === coverUrl) return;
     state.accentCoverUrl = coverUrl;
+    const safeUrl = coverUrl ? `url("${coverUrl.replace(/"/g, "")}")` : "none";
+    ["play-bg", "play-halo", "play-disc-label", "res-bg", "res-halo", "res-disc-label"].forEach(id => {
+      $(id).style.backgroundImage = safeUrl;
+    });
     const root = document.documentElement;
+    root.classList.remove("art-cool");
     root.style.setProperty("--aa-acc", "#ffd23f");
+    root.style.removeProperty("--art-focus");
+    root.style.removeProperty("--art-mask");
     if (!coverUrl) return;
-
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       if (state.accentCoverUrl !== coverUrl) return;
       try {
-        const c = document.createElement("canvas");
-        c.width = 24;
-        c.height = 24;
-        const ctx = c.getContext("2d");
-        ctx.drawImage(img, 0, 0, 24, 24);
-        const data = ctx.getImageData(0, 0, 24, 24).data;
-        let best = null;
-        let bestScore = -1;
-        for (let i = 0; i < data.length; i += 4) {
-          const r = data[i], g = data[i + 1], b = data[i + 2];
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          const sat = max === 0 ? 0 : (max - min) / max;
-          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-          if (lum < 0.25 || lum > 0.9) continue;
-          const sc = sat * (1 - Math.abs(lum - 0.6));
-          if (sc > bestScore) {
-            bestScore = sc;
-            best = [r, g, b];
-          }
-        }
-        if (best && bestScore > 0.18) {
-          // Clareia levemente para garantir ótimo contraste no escuro
-          const boost = (v) => Math.min(255, Math.round(v * 0.85 + 45));
-          root.style.setProperty("--aa-acc", `rgb(${boost(best[0])} ${boost(best[1])} ${boost(best[2])})`);
-        }
+        sampleArtwork(img);
       } catch {
-        // CORS bloqueado na imagem: mantém o amarelo padrão do Conteudinho
+        // A capa visível não exige acesso aos pixels de outro domínio.
       }
     };
     img.src = coverUrl;
   }
 
-  function applyStageArtwork(coverUrl) {
-    const safeUrl = coverUrl ? `url("${coverUrl.replace(/"/g, "")}")` : "none";
-    ["play-bg", "play-halo", "play-disc-label", "res-bg", "res-halo", "res-disc-label"].forEach((id) => {
-      const el = $(id);
-      if (el) el.style.backgroundImage = safeUrl;
+  function initArtwork() {
+    function setMotion(enabled) {
+      document.documentElement.classList.toggle("art-still", !enabled);
+      $("btn-toggle-art").textContent = enabled ? "Ver capa original" : "Animar capas";
+    }
+    setMotion(loadJSON("discoclub_motion", true));
+    $("btn-toggle-art").addEventListener("click", () => {
+      const enabled = document.documentElement.classList.contains("art-still");
+      setMotion(enabled);
+      saveJSON("discoclub_motion", enabled);
     });
-    extractCoverAccent(coverUrl);
   }
 
   function setView(name) {
@@ -396,6 +442,7 @@ const WS_BASE = API_BASE
 
     if (room.phase === "setup") {
       setView("setup");
+      applyStageArtwork(room.preview_album?.cover || "");
       renderSetup(room);
     } else if (room.phase === "playing") {
       setView("play");
@@ -447,7 +494,7 @@ const WS_BASE = API_BASE
       $("chk-include-cover").checked = Boolean(room.include_cover_vote);
       if (prep) {
         $("prep-box").hidden = false;
-        $("prep-cover").src = prep.cover || "";
+        setCover("prep-cover", prep.cover || "");
         $("prep-title").textContent = prep.title || "Álbum";
         $("prep-artist").textContent = [prep.artist, prep.year].filter(Boolean).join(" · ");
         const n = (prep.tracks || []).length;
@@ -468,7 +515,7 @@ const WS_BASE = API_BASE
         : "Aguardando escolha do álbum…";
       if (room.preview_album) {
         $("guest-album-preview").hidden = false;
-        $("guest-preview-cover").src = room.preview_album.cover || "";
+        setCover("guest-preview-cover", room.preview_album.cover || "");
         $("guest-preview-title").textContent = room.preview_album.title || "";
         $("guest-preview-artist").textContent = room.preview_album.artist || "";
       } else {
@@ -673,7 +720,7 @@ const WS_BASE = API_BASE
     $("play-track-num").textContent = current.is_cover ? "★" : String(current.number).padStart(2, "0");
     $("play-track-title").textContent = current.title;
     $("play-track-artist").textContent = current.artist;
-    $("play-cover").src = room.album.cover || "";
+    setCover("play-cover", room.album.cover || "");
     $("audio-track-name").textContent = current.title;
 
     // 4. Medidores ao lado da capa (Sua nota + Média da galera)
@@ -1225,7 +1272,7 @@ const WS_BASE = API_BASE
 
     $("res-kicker").textContent = `Sala ${room.code} · Resultado final`;
     $("res-meta-right").textContent = `${summary.rated_tracks_count}/${summary.total_tracks_count} faixas · ${summary.participant_averages.length} amigos`;
-    $("res-cover").src = album.cover || "";
+    setCover("res-cover", album.cover || "");
     $("res-album-title").textContent = album.title;
     $("res-album-artist").textContent = [album.artist, album.year].filter(Boolean).join(" · ");
     $("res-tier").textContent = scoreTier(summary.overall_avg);
@@ -1502,6 +1549,7 @@ const WS_BASE = API_BASE
   }
 
   function initUI() {
+    initArtwork();
     initStageCursor();
     const motion = matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)");
     document.addEventListener("pointermove", event => {
@@ -1695,7 +1743,7 @@ const WS_BASE = API_BASE
     $("btn-zoom-cover").addEventListener("click", () => {
       const album = state.room?.album;
       if (!album?.cover) return;
-      $("dlg-cover-img").src = album.cover;
+      setCover("dlg-cover-img", album.cover);
       $("dlg-cover-caption").textContent = `${album.title} — ${album.artist}`;
       $("dlg-cover").showModal();
     });

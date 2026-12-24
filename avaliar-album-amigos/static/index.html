@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-  <link rel="stylesheet" href="/static/styles.css?v=4">
+  <link rel="stylesheet" href="/static/styles.css?v=5">
 </head>
 <body class="hub">
   <header class="topbar" id="topbar">
@@ -149,7 +149,12 @@
             <div id="prep-box" class="aa-prep" hidden>
               <button type="button" class="link-btn aa-back" id="btn-change-album">← Buscar outro álbum</button>
               <div class="aa-head">
-                <img id="prep-cover" class="aa-cover" alt="">
+                <span class="aa-cover">
+                  <span class="aa-camera">
+                    <img id="prep-cover" alt="">
+                    <i class="aa-atmosphere" aria-hidden="true"></i>
+                  </span>
+                </span>
                 <div class="aa-head-meta">
                   <p class="eyebrow" id="prep-source-badge">Álbum</p>
                   <h2 id="prep-title"></h2>
@@ -194,7 +199,12 @@
             <p class="note">Assim que a avaliação começar, o palco abre automaticamente sincronizado para todos.</p>
 
             <div class="aa-guest-preview" id="guest-album-preview" hidden>
-              <img id="guest-preview-cover" alt="">
+              <span class="aa-cover">
+                <span class="aa-camera">
+                  <img id="guest-preview-cover" alt="">
+                  <i class="aa-atmosphere" aria-hidden="true"></i>
+                </span>
+              </span>
               <div>
                 <p class="eyebrow">Álbum escolhido</p>
                 <strong id="guest-preview-title"></strong>
@@ -272,7 +282,12 @@
             <div class="aa-art" id="vinyl-wrap">
               <i class="aa-halo" id="play-halo" aria-hidden="true"></i>
               <div class="aa-disc" aria-hidden="true"><i id="play-disc-label"></i></div>
-              <img class="aa-cover" id="play-cover" alt="Capa do álbum">
+              <span class="aa-cover">
+                <span class="aa-camera">
+                  <img id="play-cover" alt="Capa do álbum">
+                  <i class="aa-atmosphere" aria-hidden="true"></i>
+                </span>
+              </span>
               <button type="button" class="aa-zoom" id="btn-zoom-cover" aria-label="Ampliar a capa" title="Ampliar a capa">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </button>
@@ -425,7 +440,12 @@
           <div class="aa-art">
             <i class="aa-halo" id="res-halo" aria-hidden="true"></i>
             <div class="aa-disc" aria-hidden="true"><i id="res-disc-label"></i></div>
-            <img class="aa-cover" id="res-cover" alt="">
+            <span class="aa-cover">
+              <span class="aa-camera">
+                <img id="res-cover" alt="">
+                <i class="aa-atmosphere" aria-hidden="true"></i>
+              </span>
+            </span>
             <div class="aa-sticker" id="res-tier">–</div>
           </div>
 
@@ -475,9 +495,15 @@
   <!-- Modal: Ampliar Capa -->
   <dialog class="aa-dlg aa-dlg-cover" id="dlg-cover">
     <div class="aa-dlg-cover-inner">
-      <img id="dlg-cover-img" alt="Capa ampliada">
+      <span class="aa-cover">
+        <span class="aa-camera">
+          <img id="dlg-cover-img" alt="Capa ampliada">
+          <i class="aa-atmosphere" aria-hidden="true"></i>
+        </span>
+      </span>
       <p class="note" id="dlg-cover-caption"></p>
       <div class="aa-dlg-btns">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-art">Ver capa original</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-close-cover">Fechar</button>
       </div>
     </div>
@@ -513,7 +539,7 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <script src="/static/config.js?v=2"></script>
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=5"></script>
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 </body>
 </html>

@@ -295,9 +295,111 @@ h2 { font-size: 1.32rem; font-weight: 700; }
 
 .aa-prep { margin-top: 18px; display: grid; gap: 16px; }
 .aa-back { justify-self: start; }
-.aa-head { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 18px; align-items: center; }
-.aa-head .aa-cover { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; box-shadow: var(--shadow-lg); }
-.aa-head-meta h2 { font-size: 1.7rem; }
+/* A câmera e a máscara se movem juntas dentro da moldura quadrada. */
+.aa-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 5%;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(circle, #363944 0 8%, #191b22 9% 45%, #282a32 46% 47%, #191b22 48%);
+  box-shadow: 0 10px 24px -6px #0008;
+}
+.aa-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #ffffff21;
+}
+.aa-camera, .aa-camera img, .aa-atmosphere {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.aa-camera { visibility: hidden; transform-origin: var(--art-focus, 50% 45%); }
+.has-art .aa-camera { visibility: visible; }
+.aa-camera img { display: block; object-fit: cover; }
+.aa-atmosphere { display: none; pointer-events: none; }
+@keyframes cover-camera {
+  0%, 100% { transform: scale(1.34); }
+  18%, 32% { transform: scale(1); }
+  54% { transform: translate(-1%, .8%) scale(1.06); }
+  83% { transform: translate(1.5%, 2.5%) scale(1.38); }
+}
+@keyframes cover-mist {
+  0% { transform: translateX(0); opacity: .2; }
+  50% { opacity: .54; }
+  100% { transform: translateX(-50%); opacity: .2; }
+}
+@keyframes cover-dust { to { transform: translateY(-50%); } }
+@keyframes cover-rain { to { transform: translateY(50%); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.art-still) .has-art .aa-camera {
+    animation: cover-camera 16s cubic-bezier(.4, 0, .3, 1) infinite;
+  }
+  html:not(.art-still) .has-art .aa-atmosphere {
+    display: block;
+    mask-image: var(--art-mask, none);
+    mask-size: 100% 100%;
+    overflow: hidden;
+  }
+  .aa-atmosphere::before, .aa-atmosphere::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .aa-atmosphere::before {
+    width: 200%;
+    background: url("./mist.svg") repeat-x 0 0 / 50% 100%;
+    mix-blend-mode: soft-light;
+    animation: cover-mist 24s linear infinite;
+  }
+  .aa-atmosphere::after {
+    height: 200%;
+    color: color-mix(in srgb, var(--aa-acc, #ffd23f) 35%, white);
+    background-image:
+      radial-gradient(circle at 17% 24%, currentColor .35%, transparent 1%),
+      radial-gradient(circle at 62% 46%, currentColor .23%, transparent 1.6%),
+      radial-gradient(circle at 88% 9%, currentColor .28%, transparent .8%),
+      radial-gradient(circle at 38% 83%, currentColor .31%, transparent .98%),
+      radial-gradient(circle at 30% 66%, currentColor .24%, transparent .7%),
+      radial-gradient(circle at 72% 74%, currentColor .34%, transparent 1.1%);
+    background-size: 50% 25%;
+    opacity: .65;
+    animation: cover-dust 18s linear infinite;
+  }
+  .art-cool .aa-atmosphere::after {
+    top: -100%;
+    background: url("./rain.svg") 0 0 / 50% 25%;
+    opacity: .48;
+    animation: cover-rain 1.15s linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #btn-toggle-art { display: none; }
+}
+
+.aa-head {
+  display: grid;
+  grid-template-columns: 39% minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 26px);
+  align-items: center;
+  padding: 14px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--aa-acc) 24%, #191a20),
+    color-mix(in srgb, var(--aa-acc) 9%, #191a20));
+  border-radius: 18px;
+}
+.aa-head-meta { overflow-wrap: anywhere; }
+.aa-head-meta h2 { font-size: 1.7rem; line-height: 1.08; }
+.aa-head-meta .eyebrow { color: #fffc; line-height: 1.45; font-size: .65rem; }
+#prep-artist { color: var(--ink); font-size: 1.12rem; margin-top: 5px; }
+#prep-track-count { font-size: .84rem; color: #fffb; }
 .aa-check-cover { display: flex; align-items: center; gap: 8px; font-size: .92rem; color: var(--muted); cursor: pointer; }
 .aa-check-cover input { accent-color: var(--live); width: 17px; height: 17px; }
 .aa-prep-cta { margin-top: 4px; }
@@ -315,7 +417,7 @@ h2 { font-size: 1.32rem; font-weight: 700; }
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
-.aa-guest-preview img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; }
+.aa-guest-preview .aa-cover { width: 84px; flex: none; }
 
 .member-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
 .member-row {
@@ -721,8 +823,7 @@ body.aa-voting .topbar { display: none; }
   z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  border-radius: calc(var(--u) * .5);
+  border-radius: 4%;
   box-shadow:
     calc(var(--u) * .5) calc(var(--u) * .9) calc(var(--u) * 2.2) rgb(0 0 0 / .6),
     0 0 calc(var(--u) * 5) color-mix(in srgb, var(--st-acc) 28%, transparent);
@@ -1272,7 +1373,7 @@ body.aa-voting .topbar { display: none; }
 .aa-dlg a { color: var(--acc); }
 .aa-dlg-btns { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
 .aa-dlg-cover { max-width: min(540px, calc(100vw - 32px)); padding: 16px; text-align: center; }
-.aa-dlg-cover-inner img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; display: block; margin: 0 auto 10px; }
+.aa-dlg-cover-inner .aa-cover { width: min(506px, 65vh, 100vw - 68px); margin: 0 auto 16px; }
 .aa-dlg-cover-inner .aa-dlg-btns { justify-content: center; }
 
 .aa-dlg-lyrics { width: min(680px, calc(100vw - 32px)); max-height: 82vh; padding: 20px; }
@@ -1327,7 +1428,8 @@ body.aa-voting .topbar { display: none; }
 
 @media (max-width: 860px) {
   .aa-lobby-grid, .aa-setup-grid, .aa-head { grid-template-columns: 1fr; }
-  .aa-head .aa-cover { max-width: 240px; }
+  .aa-head { text-align: center; justify-items: center; }
+  .aa-head .aa-cover { max-width: 260px; }
 
   body.aa-voting { overflow: auto; }
   .aa-page #view-play:not([hidden]),
