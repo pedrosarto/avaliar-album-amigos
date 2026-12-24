@@ -102,13 +102,11 @@ h2 { font-size: 1.32rem; font-weight: 700; }
   letter-spacing: -.02em;
 }
 .logo-word em { font-style: normal; color: var(--acc); }
-.logo-mark { width: 32px; height: 32px; flex: none; overflow: visible; }
-.logo-disc { transform-origin: 20px 20px; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
-.logo:hover .logo-disc { transform: rotate(90deg); }
-.lm-vinyl { fill: var(--ink); }
-.lm-groove { fill: none; stroke: var(--bg); stroke-opacity: .2; stroke-width: .85; }
-.lm-shine { fill: none; stroke: var(--bg); stroke-opacity: .45; stroke-width: 1.6; stroke-linecap: round; }
-.lm-label { fill: var(--acc); }
+.logo-mark { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .logo-mark { transition: transform .3s ease; }
+  .logo:hover .logo-mark { transform: rotate(-10deg); }
+}
 
 .room-pill {
   display: flex;

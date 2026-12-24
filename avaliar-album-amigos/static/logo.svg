@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1280">
+  <defs>
+    <linearGradient id="disc" x1="12%" y1="15%" x2="88%" y2="85%">
+      <stop stop-color="#787e87"/>
+      <stop offset=".5" stop-color="#246abe"/>
+      <stop offset="1" stop-color="#001fb8"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="85%" y2="70%">
+      <stop stop-color="#d7cfc9"/>
+      <stop offset=".5" stop-color="#8dd5ff"/>
+      <stop offset="1" stop-color="#00c6ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#disc)" stroke="url(#rim)" stroke-width="44"
+        d="M206 976 A514 519 0 1 1 344 1105 Q264 1152 174 1180 Q105 1201 134 1133 Q175 1055 206 976Z"/>
+  <path fill="none" stroke="#b4e4ff" stroke-width="34" stroke-linecap="round"
+        d="M220 500 Q316 254 595 236 M283 551 Q351 350 559 329 M646 999 Q852 974 923 771 M603 1086 Q883 1076 992 817"/>
+  <ellipse cx="603" cy="660" rx="253" ry="259" fill="#f6da90"/>
+  <path fill="#1b0022" d="M573 573 L640 474 Q657 454 673 480 L682 596 798 622 Q825 637 800 656 L689 710 698 818 Q698 856 660 834 L581 753 469 799 Q435 807 446 773 L509 676 426 585 Q411 551 451 555Z"/>
+  <path fill="#f6da90" stroke="#1b0022" stroke-width="20" stroke-linejoin="round"
+        d="M1056 62 Q1071 151 1153 167 Q1071 187 1055 274 Q1041 187 955 170 Q1041 150 1056 62Z
+           M1152 251 Q1163 311 1217 322 Q1163 336 1152 397 Q1140 337 1085 325 Q1140 310 1152 251Z"/>
+</svg>
